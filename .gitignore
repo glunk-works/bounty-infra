@@ -12,6 +12,8 @@ override.tf.json
 # OpenTofu / Terraform
 .terraform/
 **/.terraform/
+# the dev-App container sets TF_DATA_DIR=.terraform-devcontainer (#209)
+**/.terraform-devcontainer/
 *.tfstate
 *.tfstate.*
 *.tfvars
