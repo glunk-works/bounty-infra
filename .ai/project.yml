@@ -77,7 +77,7 @@ rulesets:
     source: repo
     rule_types: [required_status_checks]
     required_checks: [lint, test, tofu-validate, tofu-plan,
-                      dependency-audit, sbom, secrets-scan, zizmor, architect-review]
+                      dependency-audit, sbom, secrets-scan, zizmor, architect-review, "verify / verify"]
   - name: protected-integration-branches
     source: repo
     rule_types: [deletion, non_fast_forward, pull_request]
@@ -86,7 +86,7 @@ ruleset:
   name: main-required-checks
   rule_types: [required_status_checks]
   required_checks: [lint, test, tofu-validate, tofu-plan,
-                    dependency-audit, sbom, secrets-scan, zizmor, architect-review]
+                    dependency-audit, sbom, secrets-scan, zizmor, architect-review, "verify / verify"]
 
 # ── the fresh-session review gate ────────────────────────────────────────────
 # .github/workflows/architect-review-gate.yml posts `check` as a commit status on every PR
