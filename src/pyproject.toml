@@ -20,6 +20,8 @@ dependencies = [
     "google-genai>=0.1.0",
     "pydantic>=2.0.0",
     "boto3>=1.34.0",
+    # THROWAWAY (#164 negative case): known-advisory pin, never merged
+    "pyasn1==0.4.8",
     # Scope-enforcement + ingestion-sanitization primitives (S1 #7/#13),
     # pinned by commit SHA via a PEP 508 direct reference -- smoke-tested
     # against pip-audit/cyclonedx-py before this shape was adopted (SC pass,

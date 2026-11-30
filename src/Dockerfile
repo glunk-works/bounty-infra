@@ -17,8 +17,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/sec-ops/bin:${PATH}" \
     NUCLEI_TEMPLATES_DIR="/opt/sec-ops/nuclei-templates" \
-    HOME="/opt/sec-ops" \
-    PYTHONSAFEPATH=1
+    HOME="/opt/sec-ops"
 
 WORKDIR /opt/sec-ops
 RUN groupadd -r sec-ops && useradd -r -g sec-ops sec-ops
