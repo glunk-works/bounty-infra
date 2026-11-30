@@ -34,13 +34,15 @@ COPY --from=builder /go/bin/nuclei /opt/sec-ops/bin/nuclei
 # Install the scanner from the committed lock, never from open-ended ranges. The build
 # directory and the project environment are root-owned and outside /opt/sec-ops (which the
 # chown below hands to sec-ops), so the runtime user cannot rewrite the code it runs.
-# uv uses the base image's Python 3.14 and never downloads one.
+# uv uses the base image's Python 3.14 and never downloads one. The last step removes uv's
+# environment lock file, so nothing under the environment is writable by sec-ops.
 COPY pyproject.toml uv.lock .python-version /opt/scanner-build/
 COPY bounty_scanner/ /opt/scanner-build/bounty_scanner/
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     cd /opt/scanner-build \
     && UV_PROJECT_ENVIRONMENT=/opt/scanner-venv UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy \
-       uv sync --locked --no-dev --no-editable --no-cache
+       uv sync --locked --no-dev --no-editable --no-cache \
+    && rm -f /opt/scanner-venv/.lock
 
 RUN /opt/sec-ops/bin/nuclei -update-templates -ud ${NUCLEI_TEMPLATES_DIR}
 RUN chown -R sec-ops:sec-ops /opt/sec-ops
