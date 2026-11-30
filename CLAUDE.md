@@ -96,16 +96,21 @@ the same name. Both rules, and why, are in the plugin's `reference/project-schem
 
 ## Local: scanner (`src/`)
 
-- Definition of Done for a `src/` change: `hatch run lint:check` (ruff check + ruff format
-  --check + `bandit -ll`) and `hatch run test:run` both green, plus pinned tools — do not
-  add a `@latest` install while #12 is open.
+- Definition of Done for a `src/` change: the lint and test commands `gates.green` runs, from
+  `./src` — `uv run --locked --only-group lint ruff check bounty_scanner/`, the same with
+  `ruff format --check bounty_scanner/`, the same with `bandit -ll -r bounty_scanner/`, and
+  `uv run --locked --group test pytest ./tests/` — all green, plus pinned tools: do not add a
+  `@latest` install while #12 is open.
 - The scanner runs **untrusted, target-derived data**. Anything reaching a subprocess argv,
   a filename, or a Gemini prompt is hostile input.
 - **Shared *code* is consumed, not reimplemented (BI-D6).** The scope check (#7) and the
   triage sanitizer (#13) come from **`glunk-works/scope-core`**; neither product repo depends
   on the other. See `sprints/SC_scope_core_extraction/sprint_plan.md`.
-- `requires-python = ">=3.11"`, but CI validates on 3.11 and packages on 3.14; treat that
-  split as drift to reconcile (see #16), not as an intended matrix.
+- `requires-python = ">=3.14"`; CI and the scan image both run 3.14. `src/.python-version`
+  pins 3.14 because the dev container's default `python3` is 3.15. The uv project stays in
+  `src/` (hatchling remains the build backend), and `.devcontainer/Dockerfile` sets
+  `UV_PROJECT_ENVIRONMENT=../.venv`, which suits a project one level below its checkout.
+  `src/uv.lock` is committed and every install path uses `--locked`.
 
 ## Local: what must not be committed
 
@@ -124,8 +129,8 @@ The **green gate** — what must pass before a PR — is `gates.green` in `.ai/p
 restated here. The rest of the local toolchain:
 
 ```bash
-hatch run lint:fmt        # (from ./src) ruff format + ruff check --fix
-hatch build               # (from ./src) wheel
+uv run --locked --only-group lint ruff format bounty_scanner/       # (from ./src) format, then
+uv run --locked --only-group lint ruff check --fix bounty_scanner/  # fix
 ```
 
 A real `tofu apply` additionally needs backend config from the Environment's secrets and its `AWS_REGION` variable

@@ -5,13 +5,20 @@ RUN go install -v github.com/projectdiscovery/subfinder/v2/cmd/subfinder@v2.14.0
     go install -v github.com/projectdiscovery/httpx/cmd/httpx@v1.10.0 && \
     go install -v github.com/projectdiscovery/nuclei/v3/cmd/nuclei@v3.11.0
 
-# STAGE 2: Python Runner
+# STAGE 2: uv, used only as a RUN --mount source below, so it is never left in the final image.
+# The uv version is pinned in exactly two places: this tag@digest and setup-uv's `version:`
+# in .github/workflows/ci.yml. A uv bump changes both in one PR (Dependabot ignores this
+# image and never bumps setup-uv's `version:`).
+FROM ghcr.io/astral-sh/uv:0.13.9@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445e0254284eecf84db79a7d AS uv
+
+# STAGE 3: Python Runner
 FROM python:3.14-slim@sha256:cea0e6040540fb2b965b6e7fb5ffa00871e632eef63719f0ea54bca189ce14a6
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/sec-ops/bin:${PATH}" \
     NUCLEI_TEMPLATES_DIR="/opt/sec-ops/nuclei-templates" \
-    HOME="/opt/sec-ops"
+    HOME="/opt/sec-ops" \
+    PYTHONSAFEPATH=1
 
 WORKDIR /opt/sec-ops
 RUN groupadd -r sec-ops && useradd -r -g sec-ops sec-ops
@@ -24,13 +31,21 @@ COPY --from=builder /go/bin/subfinder /opt/sec-ops/bin/subfinder
 COPY --from=builder /go/bin/httpx /opt/sec-ops/bin/httpx
 COPY --from=builder /go/bin/nuclei /opt/sec-ops/bin/nuclei
 
-# Copy the project files and install natively (removes reliance on external 'dist/' folder)
-COPY pyproject.toml .
-COPY bounty_scanner/ bounty_scanner/
-RUN pip install --no-cache-dir .
+# Install the scanner from the committed lock, never from open-ended ranges. The build
+# directory and the project environment are root-owned and outside /opt/sec-ops (which the
+# chown below hands to sec-ops), so the runtime user cannot rewrite the code it runs.
+# uv uses the base image's Python 3.14 and never downloads one. The last step removes uv's
+# environment lock file, so nothing under the environment is writable by sec-ops.
+COPY pyproject.toml uv.lock .python-version /opt/scanner-build/
+COPY bounty_scanner/ /opt/scanner-build/bounty_scanner/
+RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
+    cd /opt/scanner-build \
+    && UV_PROJECT_ENVIRONMENT=/opt/scanner-venv UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy \
+       uv sync --locked --no-dev --no-editable --no-cache \
+    && rm -f /opt/scanner-venv/.lock
 
 RUN /opt/sec-ops/bin/nuclei -update-templates -ud ${NUCLEI_TEMPLATES_DIR}
 RUN chown -R sec-ops:sec-ops /opt/sec-ops
 USER sec-ops
 
-ENTRYPOINT ["python", "-m", "bounty_scanner.scanner"]
+ENTRYPOINT ["/opt/scanner-venv/bin/python", "-m", "bounty_scanner.scanner"]

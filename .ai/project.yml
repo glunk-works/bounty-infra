@@ -59,8 +59,8 @@ code_paths:
 # `tofu validate` runs with -backend=false on purpose so it needs no AWS credentials.
 gates:
   green:
-    - { cwd: src,   run: hatch run lint:check }
-    - { cwd: src,   run: hatch run test:run }
+    - { cwd: src,   run: "uv run --locked --only-group lint ruff check bounty_scanner/ && uv run --locked --only-group lint ruff format --check bounty_scanner/ && uv run --locked --only-group lint bandit -ll -r bounty_scanner/" }
+    - { cwd: src,   run: uv run --locked --group test pytest ./tests/ }
     - { cwd: infra, run: tofu fmt -check -recursive }
     - { cwd: infra, run: "tofu init -backend=false && tofu validate" }
 
