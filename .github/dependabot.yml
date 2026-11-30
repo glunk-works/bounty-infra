@@ -22,9 +22,13 @@ updates:
     labels:
       - "dependencies"
       - "docker"
+    ignore:
+      # uv moves only by hand, both pins in one PR (the src/Dockerfile uv image and
+      # setup-uv's `version:` in ci.yml): Dependabot never bumps setup-uv's `version:`.
+      - dependency-name: "*astral-sh/uv"
 
-  # 3. Maintain Python dependencies (src/requirements.txt)
-  - package-ecosystem: "pip"
+  # 3. Maintain Python dependencies (src/pyproject.toml + src/uv.lock)
+  - package-ecosystem: "uv"
     directory: "/src"
     schedule:
       interval: "weekly"

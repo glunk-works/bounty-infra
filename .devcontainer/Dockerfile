@@ -54,4 +54,8 @@ FROM ghcr.io/603-identity/devcontainer-devapp-tofu:4.888@sha256:ae6594e14daf2594
 # Repo-specific extras go here, following the same rules as the shared images:
 # version plus sha256 from the upstream checksum file, never trust-on-first-use.
 
+# Puts the src/ uv project's environment on the dev container's venv volume (one level up
+# from the project, next to src/).
+ENV UV_PROJECT_ENVIRONMENT=../.venv
+
 USER 1000:1000

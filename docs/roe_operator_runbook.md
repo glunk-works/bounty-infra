@@ -86,7 +86,7 @@ the findings bucket and `kms:Encrypt`/`kms:Decrypt`/`kms:GenerateDataKey*` on th
 undecryptable, malformed JSON, handle mismatch, empty-after-translation) — a scan simply
 refuses to run rather than running under-scoped or unscoped. There is currently no
 operator-facing dry-run command that exercises this without a real `workflow_dispatch`;
-the closest verification today is `hatch run test:run -- test_roe.py`, which covers the
+the closest verification today is `uv run --locked --group test pytest tests/test_roe.py` (from `src/`), which covers the
 loader's behavior against synthetic fixtures, not the real uploaded object. Treat the first
 real dispatch against a newly-uploaded RoE as the actual verification.
 
