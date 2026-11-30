@@ -106,7 +106,9 @@ review:
 # spawned subagent runs as — an agent's model comes from its own frontmatter upstream.
 agents:
   enabled: [architect, coder, security-critic, docs-consistency]
-  diff_rule: null                # null means critic-gate's diff mode proposes and the human picks.
+  diff_rule: []                  # An empty list turns on rule-based critic selection over code_paths and the
+                                 # docs (WB-D54's recommended setting, the maintainer's choice); null would
+                                 # keep critic-gate's pick-list. Read from the default branch's copy.
 models:
   architect: opus
   coder: sonnet
@@ -124,3 +126,10 @@ identities:
   dev_app: { login: "glunk-dev[bot]", id: 339840170 }
   reviewer_app: { login: "glunk-review[bot]", id: 339841158 }
   loop_app: { login: "glunk-loop[bot]", id: 338193635 }
+
+# ── lanes ────────────────────────────────────────────────────────────────────
+# Each lane is a git worktree at <dir>/<N>, N the task issue (WB-D34). Declared because lane.sh and
+# the host launcher (wow-lane.ps1 -Spec/-Issue) refuse a repo with no lanes declared. Read from the
+# default branch's copy.
+lanes:
+  dir: /tmp/lanes
