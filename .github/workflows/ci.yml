@@ -23,37 +23,8 @@ permissions:
 jobs:
   lint:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./src
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with: { python-version: "3.11" }
-      - run: pip install hatch
-      - name: Ruff + bandit
-        run: hatch run lint:check
-
-  test:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./src
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with: { python-version: "3.11" }
-      - run: pip install hatch
-      - name: Pytest
-        run: hatch run test:run
-
-  package:
-    needs: [lint, test]
-    runs-on: ubuntu-latest
+    env:
+      UV_PYTHON_DOWNLOADS: never
     defaults:
       run:
         working-directory: ./src
@@ -63,13 +34,83 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.14" }
-      - run: pip install hatch
-      - name: Hatch Build Wheel
-        run: hatch build
+      # The uv version is pinned in exactly two places: this `version:` and the uv image in
+      # src/Dockerfile. A uv bump changes both in one PR (Dependabot never bumps this one).
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.9"
+          enable-cache: false
+      - name: Ruff + bandit
+        run: |
+          set -euo pipefail
+          uv run --locked --only-group lint ruff check bounty_scanner/
+          uv run --locked --only-group lint ruff format --check bounty_scanner/
+          uv run --locked --only-group lint bandit -ll -r bounty_scanner/
+
+  test:
+    runs-on: ubuntu-latest
+    env:
+      UV_PYTHON_DOWNLOADS: never
+    defaults:
+      run:
+        working-directory: ./src
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.14" }
+      # The uv version is pinned in exactly two places: this `version:` and the uv image in
+      # src/Dockerfile. A uv bump changes both in one PR (Dependabot never bumps this one).
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.9"
+          enable-cache: false
+      - name: Pytest
+        run: uv run --locked --group test pytest ./tests/
+
+  package:
+    needs: [lint, test]
+    runs-on: ubuntu-latest
+    env:
+      UV_PYTHON_DOWNLOADS: never
+    defaults:
+      run:
+        working-directory: ./src
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.14" }
+      # The uv version is pinned in exactly two places: this `version:` and the uv image in
+      # src/Dockerfile. A uv bump changes both in one PR (Dependabot never bumps this one).
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.9"
+          enable-cache: false
+      - name: Build Wheel
+        run: uv build --wheel
+      # Intentionally no longer imports the wheel it builds: the check is that the locked,
+      # non-editable runtime install imports, from outside src/ and in safe-path mode, so a
+      # pass can never come from the source tree on sys.path.
       - name: Verify Distribution
         run: |
-          pip install dist/*.whl
-          python -c "import bounty_scanner.scanner; print('Build verified successfully')"
+          set -euo pipefail
+          uv sync --locked --no-dev --no-editable
+          ENV_DIR="$(pwd)/.venv"
+          cd "$RUNNER_TEMP"
+          "$ENV_DIR/bin/python" -P -c '
+          import sys
+          import bounty_scanner.scanner
+          import scope_core
+          env = sys.argv[1]
+          path = bounty_scanner.__file__
+          print("bounty_scanner imported from", path)
+          if not path.startswith(env + "/") or "/src/bounty_scanner" in path:
+              sys.exit("bounty_scanner is not imported from the project environment")
+          print("Build verified successfully")
+          ' "$ENV_DIR"
 
   # T3(c): credential-free — `-backend=false` needs no AWS access, so
   # this runs on every PR (including forks), unlike T2's `tofu-plan`, which
@@ -106,6 +147,8 @@ jobs:
   # and nothing here depends on lint or test having passed.
   dependency-audit:
     runs-on: ubuntu-latest
+    env:
+      UV_PYTHON_DOWNLOADS: never
     defaults:
       run:
         working-directory: ./src
@@ -114,10 +157,30 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with: { python-version: "3.11" }
-      - run: pip install hatch
+        with: { python-version: "3.14" }
+      # The uv version is pinned in exactly two places: this `version:` and the uv image in
+      # src/Dockerfile. A uv bump changes both in one PR (Dependabot never bumps this one).
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.9"
+          enable-cache: false
+      # scope-core is excluded from the audit export by name only: it is first-party code
+      # pinned by commit and hash in uv.lock, not a PyPI package pip-audit can look up.
+      - name: Export the locked runtime closure
+        run: |
+          set -euo pipefail
+          EXPORT="$RUNNER_TEMP/audit-requirements.txt"
+          uv export --locked --no-dev --no-emit-project --no-emit-package scope-core --format requirements-txt >"$EXPORT"
+          cat "$EXPORT"
+          # Never pass on an empty closure: the three runtime names must be present as
+          # anchored requirement lines (not a `# via` annotation).
+          for name in google-genai pydantic boto3; do
+            grep -q "^${name}==" "$EXPORT" || { echo "closure guard: no ${name}== line in the export" >&2; exit 1; }
+          done
       - name: pip-audit
-        run: hatch run audit:run
+        run: |
+          set -euo pipefail
+          uv run --locked --only-group audit pip-audit --strict --require-hashes --disable-pip -r "$RUNNER_TEMP/audit-requirements.txt"
 
   # SG: CycloneDX SBOM. The artifact is deliberately safe to publish on a public
   # repo — it enumerates this project's own third-party Python dependencies, which
@@ -125,6 +188,8 @@ jobs:
   # classes: no account identifiers, no findings, no scope/RoE data.
   sbom:
     runs-on: ubuntu-latest
+    env:
+      UV_PYTHON_DOWNLOADS: never
     defaults:
       run:
         working-directory: ./src
@@ -133,14 +198,92 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with: { python-version: "3.11" }
-      - run: pip install hatch
+        with: { python-version: "3.14" }
+      # The uv version is pinned in exactly two places: this `version:` and the uv image in
+      # src/Dockerfile. A uv bump changes both in one PR (Dependabot never bumps this one).
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.9"
+          enable-cache: false
+      # Same export as dependency-audit minus the scope-core exclusion, so the SBOM covers
+      # the audited closure plus scope-core. The guard is identical to dependency-audit's.
       - name: Generate SBOM
-        run: hatch run sbom:run
+        run: |
+          set -euo pipefail
+          EXPORT="$RUNNER_TEMP/sbom-requirements.txt"
+          uv export --locked --no-dev --no-emit-project --format requirements-txt >"$EXPORT"
+          cat "$EXPORT"
+          for name in google-genai pydantic boto3; do
+            grep -q "^${name}==" "$EXPORT" || { echo "closure guard: no ${name}== line in the export" >&2; exit 1; }
+          done
+          uv run --locked --only-group sbom cyclonedx-py requirements "$EXPORT" -o sbom.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sbom
           path: src/sbom.json
+
+  # Non-required check of the built scan image (nothing is pushed: no registry login, no
+  # secret). Runs every check, prints what each observed, and fails if any missed.
+  image-build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build image
+        run: docker build -t bounty-scanner:ci ./src
+      - name: Check image
+        run: |
+          set -uo pipefail
+          IMG=bounty-scanner:ci
+          VENV=/opt/scanner-venv
+          fail=0
+          miss() { echo "MISS $1: saw $2"; fail=1; }
+          # `docker run --rm --entrypoint` with the image's own sec-ops user.
+          run() { docker run --rm --entrypoint "$@"; }
+
+          v=$(run "$VENV/bin/python" "$IMG" -c 'import sys; print(sys.flags.safe_path)') || v="error"
+          echo "safe-path: observed $v"
+          [ "$v" = "True" ] || miss safe-path "$v"
+
+          v=$(run "$VENV/bin/python" "$IMG" -c 'import bounty_scanner, scope_core; print(bounty_scanner.__file__); print(scope_core.__file__)') || v="error"
+          echo "import-location: observed $v"
+          if [ "$v" = "error" ] || printf '%s\n' "$v" | grep -v "^$VENV/" | grep -q . || printf '%s\n' "$v" | grep -q '^/opt/sec-ops'; then
+            miss import-location "$v"
+          fi
+
+          v=$(run sh "$IMG" -c "find $VENV -writable 2>&1") ; rc=$?
+          echo "writable: observed rc=$rc output=[$v]"
+          { [ "$rc" = 0 ] && [ -z "$v" ]; } || miss writable "rc=$rc output=[$v]"
+
+          v=$(run sh "$IMG" -c 'for t in subfinder httpx nuclei; do p=$(command -v "$t") || { echo "$t=none"; continue; }; echo "$t=$(readlink -f "$p")"; done')
+          echo "tool-paths: observed $(printf '%s' "$v" | tr '\n' ' ')"
+          for t in subfinder httpx nuclei; do
+            printf '%s\n' "$v" | grep -q "^$t=/opt/sec-ops/bin/$t$" || miss tool-paths "$t: $(printf '%s' "$v" | grep "^$t=" || echo none)"
+          done
+
+          v=$(run "$VENV/bin/python" "$IMG" -c '
+          import importlib.metadata as m, os
+          for d in ["ruff", "bandit", "pytest", "pytest-mock", "pip-audit", "cyclonedx-bom"]:
+              try:
+                  m.distribution(d)
+                  print("dist-present", d)
+              except m.PackageNotFoundError:
+                  pass
+          for e in ["ruff", "bandit", "pytest", "pip-audit", "cyclonedx-py"]:
+              if os.path.exists("/opt/scanner-venv/bin/" + e):
+                  print("bin-present", e)
+          ') || v="error"
+          echo "tool-absence: observed [$v]"
+          [ -z "$v" ] || miss tool-absence "$v"
+
+          v=$(docker run --rm "$IMG" --help 2>&1) ; rc=$?
+          echo "entrypoint: observed rc=$rc"
+          [ "$rc" = 0 ] || miss entrypoint "rc=$rc"
+
+          exit "$fail"
 
   # SG: secret-leak scan. Unchained like the other SG additions in this file (no
   # `needs:` — a required check should report its own conclusion as fast as it can,
