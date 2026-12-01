@@ -51,26 +51,37 @@ STAGE="docker-run"
 # zero diagnostic signal either way, consistent with a hang rather than a
 # fast failure). An indefinite hang defeats an unconditional sentinel just
 # as completely as `set -e` dying silently did.
-if ! timeout 120 apt-get update -y; then
-  EXIT_CODE=$?
-  STAGE="apt-get-update"
-elif ! timeout 180 apt-get install -y --no-install-recommends docker.io unzip curl; then
-  EXIT_CODE=$?
-  STAGE="apt-get-install"
+#
+# Each setup stage goes through run_stage, which captures the command's OWN
+# exit status before anything tests it. (The earlier `if ! cmd; then
+# EXIT_CODE=$?` shape recorded the status of the negated test, always 0, so a
+# failed setup stage wrote exit_code 0 to the sentinel and the poll step read
+# the scan as a success.) On failure it records that status and the stage
+# name and returns non-zero, so the && chain stops: a later stage runs only
+# if every earlier one succeeded.
+run_stage() {
+  local STAGE_NAME="$1"
+  shift
+  "$@"
+  local STAGE_RC=$?
+  if [ "$STAGE_RC" -ne 0 ]; then
+    EXIT_CODE=$STAGE_RC
+    STAGE="$STAGE_NAME"
+    return 1
+  fi
+}
+
 # Ubuntu 24.04's apt archive has no `awscli` installation candidate at all
 # (confirmed live via console debugging: "E: Package 'awscli' has no
-# installation candidate") -- every prior dispatch failed here, before the
-# docker run ever started, since apt-get install fails as a whole when one
-# of its packages has no candidate. AWS's own CLI v2 ships as a
-# self-contained zip installer, not an apt package, so that's what actually
-# works on this image.
-elif ! timeout 60 curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o /tmp/awscliv2.zip; then
-  EXIT_CODE=$?
-  STAGE="awscli-download"
-elif ! timeout 60 bash -c 'cd /tmp && unzip -q awscliv2.zip && ./aws/install'; then
-  EXIT_CODE=$?
-  STAGE="awscli-install"
-else
+# installation candidate") -- every prior dispatch failed at the install
+# stage, before the docker run ever started, since apt-get install fails as
+# a whole when one of its packages has no candidate. AWS's own CLI v2 ships
+# as a self-contained zip installer, not an apt package, so that's what
+# actually works on this image.
+if run_stage apt-get-update timeout 120 apt-get update -y \
+  && run_stage apt-get-install timeout 180 apt-get install -y --no-install-recommends docker.io unzip curl \
+  && run_stage awscli-download timeout 60 curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o /tmp/awscliv2.zip \
+  && run_stage awscli-install timeout 60 bash -c 'cd /tmp && unzip -q awscliv2.zip && ./aws/install'; then
   # `docker run` does not inherit the host shell's environment -- the retired
   # ECS task role delivered credentials to boto3 via the task-definition
   # `environment` block + the ECS credential endpoint; here that same handoff
@@ -80,7 +91,27 @@ else
   # own shared wall-clock budget -- see scanner.py's run_recon_pipeline)
   # plus headroom for the image pull, triage, and S3 upload that happen
   # outside that budget.
-  timeout $(( ${scan_timeout} + 180 )) docker run --rm \
+  #
+  # `-k 30`: since #110 the scanner deliberately keeps running after SIGTERM
+  # to finish its uploads, so a hung upload has no local SIGKILL backstop;
+  # the kill-after guarantees this script reaches the sentinel write.
+  # What the sentinel's exit_code can mean for the docker-run stage:
+  #   124: the budget ran out and the `docker run` client then exited within
+  #        the 30-second grace (GNU `timeout` reports 124 whatever the
+  #        child's own status was).
+  #   137: usually the grace ran out as well and the kill-after fired;
+  #        `docker run` also returns 137 inside the budget when the
+  #        container itself is SIGKILLed (for example by the OOM killer).
+  #   anything else: the `docker run` client's own status. That is either
+  #        the scanner's exit code (0, 1 or 3 from EXIT_CODES, 2 from
+  #        argparse on a usage error, and 130 for a cancelled scan only
+  #        after a direct `docker stop`, never through this `timeout`), or
+  #        docker's own 125, 126 or 127 when the scanner never ran (for
+  #        example an image that cannot be pulled).
+  # The kill-after's SIGKILL reaches the `docker run` client, not the
+  # container; the container ends when the closing `poweroff` (or the
+  # workflow's teardown) takes the VM down.
+  timeout -k 30 $(( ${scan_timeout} + 180 )) docker run --rm \
     -e AWS_ACCESS_KEY_ID \
     -e AWS_SECRET_ACCESS_KEY \
     -e AWS_SESSION_TOKEN \
