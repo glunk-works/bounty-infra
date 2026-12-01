@@ -1,5 +1,7 @@
+# syntax=docker/dockerfile:1.28@sha256:bb22d9815c728170f72750f4e5b0d672e06176142e1d602c7e66c050100b7e5b
 # STAGE 1: Go Builder
 FROM golang:1.27-alpine@sha256:d200d2dd76b03a99b52651fd1325aff7dcd35422c35c01bac56571b0507f3deb AS builder
+SHELL ["/bin/sh", "-o", "pipefail", "-c"]
 RUN apk add --no-cache git
 RUN go install -v github.com/projectdiscovery/subfinder/v2/cmd/subfinder@v2.14.0 && \
     go install -v github.com/projectdiscovery/httpx/cmd/httpx@v1.10.0 && \
@@ -13,6 +15,12 @@ FROM ghcr.io/astral-sh/uv:0.13.9@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678
 
 # STAGE 3: Python Runner
 FROM python:3.14-slim@sha256:cea0e6040540fb2b965b6e7fb5ffa00871e632eef63719f0ea54bca189ce14a6
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+LABEL org.opencontainers.image.source="https://github.com/glunk-works/bounty-infra" \
+      org.opencontainers.image.description="bounty_scanner reconnaissance image: runs subfinder, httpx and nuclei on a per-scan ephemeral VM" \
+      org.opencontainers.image.licenses="NOASSERTION"
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/sec-ops/bin:${PATH}" \
@@ -21,7 +29,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONSAFEPATH=1
 
 WORKDIR /opt/sec-ops
-RUN groupadd -r sec-ops && useradd -r -g sec-ops sec-ops
+RUN groupadd --gid 10001 sec-ops \
+    && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /opt/sec-ops --shell /usr/sbin/nologin sec-ops
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
@@ -46,6 +55,8 @@ RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
 
 RUN /opt/sec-ops/bin/nuclei -update-templates -ud ${NUCLEI_TEMPLATES_DIR}
 RUN chown -R sec-ops:sec-ops /opt/sec-ops
-USER sec-ops
+# Strip setuid/setgid bits from every file the layers above added.
+RUN find / -xdev -perm /6000 -type f -exec chmod a-s {} +
+USER 10001:10001
 
 ENTRYPOINT ["/opt/scanner-venv/bin/python", "-m", "bounty_scanner.scanner"]
