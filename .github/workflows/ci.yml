@@ -284,6 +284,45 @@ jobs:
           echo "entrypoint: observed rc=$rc"
           [ "$rc" = 0 ] || miss entrypoint "rc=$rc"
 
+          # Build-hygiene checks (the Dockerfile's pinned frontend, pipefail shells, fixed
+          # uid/gid, stripped setuid bits and OCI labels).
+          first=$(head -n 1 src/Dockerfile)
+          dev_first=$(head -n 1 .devcontainer/Dockerfile)
+          echo "syntax-pin: observed [$first]"
+          printf '%s\n' "$first" | grep -Eq '^# syntax=docker/dockerfile:[0-9][0-9.]*@sha256:[0-9a-f]{64}$' || miss syntax-pin "$first"
+          [ "$first" = "$dev_first" ] || miss syntax-pin "differs from .devcontainer/Dockerfile: [$first] vs [$dev_first]"
+
+          v=$(awk '
+            toupper($1) == "FROM" { if (inrun && !ok) print stage; stage = $0; ok = 0; inrun = 0; seen = 0; next }
+            toupper($1) == "SHELL" && index($0, "\"-o\", \"pipefail\"") && !seen { ok = 1; next }
+            toupper($1) == "RUN" { seen = 1; inrun = 1 }
+            END { if (inrun && !ok) print stage }
+          ' src/Dockerfile) || v="error"
+          echo "pipefail-shell: observed [$v]"
+          [ -z "$v" ] || miss pipefail-shell "no earlier pipefail SHELL in stage: $(printf '%s' "$v" | tr '\n' ' ')"
+
+          uid=$(run id "$IMG" -u) || uid="error"
+          gid=$(run id "$IMG" -g) || gid="error"
+          cfg_user=$(docker image inspect "$IMG" | jq -r '.[0].Config.User // empty')
+          echo "runtime-user: observed uid=$uid gid=$gid Config.User=$cfg_user"
+          { [ "$uid" = 10001 ] && [ "$gid" = 10001 ] && [ "$cfg_user" = "10001:10001" ]; } || miss runtime-user "uid=$uid gid=$gid Config.User=$cfg_user"
+
+          v=$(docker run --rm --user 0:0 --entrypoint find "$IMG" / -xdev -perm /6000 -type f 2>&1) ; rc=$?
+          echo "setuid-free: observed rc=$rc output=[$(printf '%s' "$v" | tr '\n' ' ')]"
+          { [ "$rc" = 0 ] && [ -z "$v" ]; } || miss setuid-free "rc=$rc paths=[$(printf '%s' "$v" | tr '\n' ' ')]"
+
+          for pair in "source=https://github.com/glunk-works/bounty-infra" "licenses=NOASSERTION" "description="; do
+            key="org.opencontainers.image.${pair%%=*}"
+            want="${pair#*=}"
+            got=$(docker image inspect "$IMG" | jq -r --arg k "$key" '.[0].Config.Labels[$k] // empty')
+            echo "oci-labels: $key observed [$got]"
+            if [ -n "$want" ]; then
+              [ "$got" = "$want" ] || miss oci-labels "$key=[$got]"
+            else
+              [ -n "$got" ] || miss oci-labels "$key is empty"
+            fi
+          done
+
           exit "$fail"
 
   # SG: secret-leak scan. Unchained like the other SG additions in this file (no
