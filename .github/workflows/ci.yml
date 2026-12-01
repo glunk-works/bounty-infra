@@ -48,7 +48,8 @@ jobs:
           uv run --locked --only-group lint bandit -ll -r bounty_scanner/
 
   test:
-    runs-on: ubuntu-latest
+    # Matches the scan VM's image (os_id 2284, Ubuntu 24.04, in run-scan.yml); move together.
+    runs-on: ubuntu-24.04
     env:
       UV_PYTHON_DOWNLOADS: never
     defaults:
