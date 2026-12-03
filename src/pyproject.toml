@@ -39,7 +39,7 @@ lint = [
     # ruff 0.16+ reports UP037 (quoted annotations) on bounty_scanner/ under a 3.14 target.
     # This change leaves the Python source alone, so ruff stays on 0.15.22 until those
     # annotations are unquoted and the pin moves.
-    "ruff==0.15.22",
+    "ruff==0.17.6",
     "bandit==1.9.4",
 ]
 test = [
