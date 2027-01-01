@@ -72,30 +72,30 @@ wheels = [
 
 [[package]]
 name = "boto3"
-version = "1.44.15"
+version = "1.45.9"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "botocore" },
     { name = "jmespath" },
     { name = "s3transfer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/80/99/3d79148462a1164fce48a1df29c524123caa9b3f54aebea08ce653094483/boto3-1.44.15.tar.gz", hash = "sha256:578f6f3c6fa240ab822978e10824643407e18f5e8cd88d7dec0872fc37e9a5d9", size = 112733, upload-time = "2026-11-30T07:28:23.145Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/48/13/e4bf18ed63950fc5a3b4093e887c0979d214405836e6b8d422d2ef5a5f93/boto3-1.45.9.tar.gz", hash = "sha256:01ab4eed3d280e3904c042db9e031f4cb40bfdd0d3d949bb8b69f454300dbef8", size = 113973, upload-time = "2026-12-28T20:20:33.389Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f1/d8/638d3cb31dc039ecc9855d849bd0808c53f7f41b8ac93d48d553d594fa9c/boto3-1.44.15-py3-none-any.whl", hash = "sha256:1d8db9d5c4cd9a5efa7cf72ebf7652413dc2a84d46164a4e1a516618ed6fab40", size = 140173, upload-time = "2026-11-30T07:28:21.948Z" },
+    { url = "https://files.pythonhosted.org/packages/12/36/4011342804c054e81ba301141873ddb4503c30fed0ad9b23260201989a1a/boto3-1.45.9-py3-none-any.whl", hash = "sha256:e812ebc9814cf9c651d0af598aca8e0ea391a1f6318e798e7deb37d895b8f25a", size = 140983, upload-time = "2026-12-28T20:20:30.245Z" },
 ]
 
 [[package]]
 name = "botocore"
-version = "1.44.15"
+version = "1.45.11"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jmespath" },
     { name = "python-dateutil" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/0f/3a/bdcfa24510e0928fd9cb154aadb85a113a80e3b66d537efe134ecf1e011e/botocore-1.44.15.tar.gz", hash = "sha256:60a9b482f0a4ba662fb9f33fd5ace3e59ef3ae6046fd6020250837554e3dbafa", size = 17526483, upload-time = "2026-11-30T07:28:18.817Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/57/da/817ef9a41c0df2023f64e38537eda55a8f4f620e5ddd8587e55ff0f4681b/botocore-1.45.11.tar.gz", hash = "sha256:1e685641174232f8602a3fef9154b9de1fed3c1068c0cae403449f836f46a2ea", size = 18038083, upload-time = "2026-12-30T20:37:39.371Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8f/bd/54a671d6220b5a1f6b90380b3a5acad88c73ec964a9def72a0f0dae16107/botocore-1.44.15-py3-none-any.whl", hash = "sha256:60fb3d91996cce855ef9c5ae9615151cd4c674f12fae33ccc7cfe72b36abcb3d", size = 17233487, upload-time = "2026-11-30T07:28:14.29Z" },
+    { url = "https://files.pythonhosted.org/packages/83/8b/67ad866223fb88a1f6d30a6f5316a42eeb257366ac2d015c23c2a0cfaa78/botocore-1.45.11-py3-none-any.whl", hash = "sha256:43607ae241b05d5e1b71898ab635a921b42a09bdd91f0406389d4395ed552475", size = 17721564, upload-time = "2026-12-30T20:37:36.757Z" },
 ]
 
 [[package]]
